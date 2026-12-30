@@ -393,12 +393,30 @@ extension AppState {
             defaults.set(provider, forKey: "providerBeforeAntigravity")
             defaults.set(model, forKey: "modelBeforeAntigravity")
             selectProvider(Self.antigravityProviderName)
+            refreshAntigravityModels()
         } else {
             let before = defaults.string(forKey: "providerBeforeAntigravity")
             let name = ModelChoice.providerAfterChatGPTOff(previous: before)
             selectProvider(name, restoring: name == before ? defaults.string(forKey: "modelBeforeAntigravity") : nil)
         }
         brainSettingsChanged()
+    }
+
+    func refreshAntigravityModels() {
+        guard !loadingAntigravityModels else { return }
+        loadingAntigravityModels = true
+        let env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let nvm = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.nvm/versions/node"))?
+                .map { "\(home)/.nvm/versions/node/\($0)/bin" } ?? []
+            let models = AgentAccounts.fetchAntigravityModels(env: env, home: home, nvmBins: nvm)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loadingAntigravityModels = false
+                if !models.isEmpty { self.antigravityModels = models }
+            }
+        }
     }
 }
 
@@ -430,11 +448,15 @@ struct AntigravityPlanRow: View {
                 Image(systemName: state.antigravityAccount.signedIn ? "checkmark.circle.fill" : "info.circle")
                     .foregroundStyle(state.antigravityAccount.signedIn ? P.landed : P.ink3).font(.system(size: 11))
                 Text(summary).font(T.caption).foregroundStyle(P.ink3)
-                Button("Check again") { state.checkAgentAccounts() }.buttonStyle(LinkButton())
+                Button("Check again") {
+                    state.checkAgentAccounts()
+                    state.refreshAntigravityModels()
+                }.buttonStyle(LinkButton())
             }
         }
         .onAppear {
             if state.agentAccounts[.antigravity] == nil { state.checkAgentAccounts() }
+            if state.antigravityModels.isEmpty { state.refreshAntigravityModels() }
         }
     }
 }

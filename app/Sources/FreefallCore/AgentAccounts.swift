@@ -299,4 +299,113 @@ public enum AgentAccounts {
         // A subscription sign-in cannot authorize the API used by this app.
         AgentCLI.allCases.filter { $0 != .claude && found[$0]?.signedIn == true }
     }
+
+    public struct ACPModel: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+
+    /// Parses `session/new` JSON-RPC result from `agy acp` and returns available
+    /// models excluding orchestrator models.
+    public static func parseAntigravityACPModels(from output: String) -> [ACPModel] {
+        for rawLine in output.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty,
+                  let data = line.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let idNum = obj["id"] as? Int, idNum == 2,
+                  let result = obj["result"] as? [String: Any],
+                  let models = result["models"] as? [String: Any],
+                  let list = models["availableModels"] as? [[String: Any]]
+            else { continue }
+            var out: [ACPModel] = []
+            for item in list {
+                guard let modelId = item["modelId"] as? String, !modelId.isEmpty else { continue }
+                let displayName = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let label = (displayName?.isEmpty == false) ? displayName! : modelId
+                if modelId.localizedCaseInsensitiveContains("orchestrator")
+                    || label.localizedCaseInsensitiveContains("orchestrator") {
+                    continue
+                }
+                out.append(ACPModel(id: modelId, name: label))
+            }
+            return out
+        }
+        return []
+    }
+
+    /// Queries the trusted `agy` CLI over ACP stdio (`initialize` + `session/new`)
+    /// to populate the model picker, excluding orchestrator models.
+    public static func fetchAntigravityModels(
+        env: [String: String],
+        home: String,
+        nvmBins: [String] = [],
+        timeout: TimeInterval = 12,
+        isTrusted: (String) -> Bool = { ChatGPTPlan.trustedExecutable($0) }
+    ) -> [ACPModel] {
+        let explicit = AgentCLI.antigravity.explicitVariable.flatMap { env[$0] }
+        guard let exe = find(.antigravity, path: env["PATH"], home: home, explicit: explicit,
+                             nvmBins: nvmBins, isTrusted: isTrusted)
+        else { return [] }
+        let child = ChatGPTPlan.childEnvironment(env, codex: exe, home: home, nvmBins: nvmBins)
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("freefall-agy-models-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = ["acp", "--stdio", "--sandbox", "--include-default-customizations=false"]
+        p.environment = child
+        p.currentDirectoryURL = tmpDir
+        let stdinPipe = Pipe()
+        let stdoutPipe = Pipe()
+        p.standardInput = stdinPipe
+        p.standardOutput = stdoutPipe
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return [] }
+
+        let initReq: [String: Any] = [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": 1, "clientCapabilities": [String: Any](),
+                       "clientInfo": ["name": "freefall", "version": "0.6.0"]]
+        ]
+        let newReq: [String: Any] = [
+            "jsonrpc": "2.0", "id": 2, "method": "session/new",
+            "params": ["cwd": tmpDir.path, "mcpServers": [Any]()]
+        ]
+        for req in [initReq, newReq] {
+            if let data = try? JSONSerialization.data(withJSONObject: req) {
+                stdinPipe.fileHandleForWriting.write(data)
+                stdinPipe.fileHandleForWriting.write(Data([0x0A]))
+            }
+        }
+
+        let collected = NSLock()
+        var buffer = ""
+        var parsed: [ACPModel] = []
+        let doneSem = DispatchSemaphore(value: 0)
+        let handle = stdoutPipe.fileHandleForReading
+        DispatchQueue.global(qos: .userInitiated).async {
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                let text = String(decoding: chunk, as: UTF8.self)
+                collected.lock()
+                buffer += text
+                let models = parseAntigravityACPModels(from: buffer)
+                collected.unlock()
+                if !models.isEmpty {
+                    parsed = models
+                    doneSem.signal()
+                    break
+                }
+            }
+            doneSem.signal()
+        }
+        _ = doneSem.wait(timeout: .now() + timeout)
+        try? stdinPipe.fileHandleForWriting.close()
+        if p.isRunning { p.terminate() }
+        return parsed
+    }
 }

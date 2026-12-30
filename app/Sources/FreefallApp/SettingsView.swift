@@ -189,8 +189,32 @@ struct SettingsView: View {
                     Picker("", selection: Binding(get: { state.provider }, set: { state.chooseModel($0) })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
                     }.labelsHidden().frame(width: 130)
-                    TextField(ModelChoice.preselectedModel(provider: state.provider), text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
-                        .onSubmit { state.brainSettingsChanged() }
+                    if state.provider == AppState.antigravityProviderName {
+                        Picker("", selection: Binding(
+                            get: { state.model.isEmpty ? "default" : state.model },
+                            set: { next in
+                                state.model = next
+                                state.brainSettingsChanged()
+                            }
+                        )) {
+                            Text("Default").tag("default")
+                            ForEach(state.antigravityModels) { m in
+                                Text(m.name).tag(m.id)
+                            }
+                            if !state.model.isEmpty && state.model != "default"
+                                && !state.antigravityModels.contains(where: { $0.id == state.model }) {
+                                Text(state.model).tag(state.model)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 180)
+                        .onAppear {
+                            if state.antigravityModels.isEmpty { state.refreshAntigravityModels() }
+                        }
+                    } else {
+                        TextField(ModelChoice.preselectedModel(provider: state.provider), text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
+                            .onSubmit { state.brainSettingsChanged() }
+                    }
                 }
             }
             ModelPicksNote(provider: state.provider, model: state.model)

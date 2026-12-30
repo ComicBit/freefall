@@ -158,4 +158,16 @@ import Testing
             if case .manual(let p) = cli.route { #expect(BrainLaunch.provider(named: p).keyAccount != nil) }
         }
     }
+
+    @Test func parseAntigravityACPModelsExcludesOrchestrators() {
+        let json = """
+        {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}
+        {"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1","models":{"availableModels":[{"modelId":"gemini-4-neon-high","name":"Gemini Neon (High)"},{"modelId":"gemini-pro-orchestrator-neon","name":"Orchestrator (Neon)"},{"modelId":"gemini-pro-orchestrator","name":"Orchestrator (Carbon)"},{"modelId":"claude-sonnet-5-5-low","name":"Claude Sonnet 5.5 (Low)"}]}}}
+        """
+        let got = AgentAccounts.parseAntigravityACPModels(from: json)
+        #expect(got == [
+            .init(id: "gemini-4-neon-high", name: "Gemini Neon (High)"),
+            .init(id: "claude-sonnet-5-5-low", name: "Claude Sonnet 5.5 (Low)"),
+        ])
+    }
 }
