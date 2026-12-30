@@ -170,4 +170,18 @@ import Testing
             .init(id: "claude-sonnet-5-5-low", name: "Claude Sonnet 5.5 (Low)"),
         ])
     }
+
+    @Test func groupAntigravityModelsSplitsBaseAndEffort() {
+        let grouped = AgentAccounts.groupAntigravityModels([
+            .init(id: "gemini-4-neon-high", name: "Gemini Neon (High)"),
+            .init(id: "gemini-4-neon-low", name: "Gemini Neon (Low)"),
+            .init(id: "claude-sonnet-5-5-medium", name: "Claude Sonnet 5.5 (Medium)"),
+        ])
+        #expect(grouped.count == 2)
+        #expect(grouped[0].id == "gemini-4-neon")
+        #expect(grouped[0].name == "Gemini Neon")
+        #expect(grouped[0].efforts.map(\.label) == ["High", "Low"])
+        #expect(grouped[1].id == "claude-sonnet-5-5")
+        #expect(grouped[1].efforts.map(\.id) == ["claude-sonnet-5-5-medium"])
+    }
 }

@@ -306,6 +306,79 @@ public enum AgentAccounts {
         public init(id: String, name: String) { self.id = id; self.name = name }
     }
 
+    public struct ACPModelEffort: Identifiable, Equatable, Sendable {
+        /// Full ACP `modelId` (e.g. `gemini-4-neon-low`).
+        public let id: String
+        /// Effort key (e.g. `low`, `medium`, `high`, `xhigh`).
+        public let effort: String
+        /// Short display label (e.g. `Low`, `Medium`, `High`, `XHigh`).
+        public let label: String
+        public init(id: String, effort: String, label: String) {
+            self.id = id; self.effort = effort; self.label = label
+        }
+    }
+
+    public struct ACPModelGroup: Identifiable, Equatable, Sendable {
+        /// Base model id (e.g. `gemini-4-neon`), or the full `modelId` when it has no effort variants.
+        public let id: String
+        /// Clean display name without trailing effort suffix (e.g. `Gemini Neon`).
+        public let name: String
+        public let efforts: [ACPModelEffort]
+        public init(id: String, name: String, efforts: [ACPModelEffort]) {
+            self.id = id; self.name = name; self.efforts = efforts
+        }
+    }
+
+    private static let effortSuffixes: [(suffix: String, effort: String, label: String)] = [
+        ("-xhigh", "xhigh", "XHigh"),
+        ("-high", "high", "High"),
+        ("-medium", "medium", "Medium"),
+        ("-low", "low", "Low"),
+        ("-none", "none", "None"),
+        ("-max", "max", "Max"),
+    ]
+
+    /// Groups flat ACP `modelId` entries (like `gemini-4-neon-low`, `gemini-4-neon-high`)
+    /// into clean base models with a separate effort list.
+    public static func groupAntigravityModels(_ models: [ACPModel]) -> [ACPModelGroup] {
+        var order: [String] = []
+        var names: [String: String] = [:]
+        var efforts: [String: [ACPModelEffort]] = [:]
+
+        for m in models {
+            if let match = effortSuffixes.first(where: { m.id.lowercased().hasSuffix($0.suffix) }) {
+                let baseId = String(m.id.dropLast(match.suffix.count))
+                let baseName: String = {
+                    if let open = m.name.range(of: " (", options: .backwards), m.name.hasSuffix(")") {
+                        return String(m.name[..<open.lowerBound])
+                    }
+                    return m.name
+                }()
+                if names[baseId] == nil {
+                    order.append(baseId)
+                    names[baseId] = baseName
+                    efforts[baseId] = []
+                }
+                efforts[baseId]?.append(ACPModelEffort(id: m.id, effort: match.effort, label: match.label))
+            } else {
+                if names[m.id] == nil {
+                    order.append(m.id)
+                    names[m.id] = m.name
+                    efforts[m.id] = []
+                }
+            }
+        }
+        return order.map { id in
+            ACPModelGroup(id: id, name: names[id] ?? id, efforts: efforts[id] ?? [])
+        }
+    }
+
+    /// Finds which base model group owns `modelId` (or `"default"`).
+    public static func antigravityGroup(for modelId: String, in groups: [ACPModelGroup]) -> ACPModelGroup? {
+        if modelId.isEmpty || modelId == "default" { return nil }
+        return groups.first { g in g.id == modelId || g.efforts.contains { $0.id == modelId } }
+    }
+
     /// Parses `session/new` JSON-RPC result from `agy acp` and returns available
     /// models excluding orchestrator models.
     public static func parseAntigravityACPModels(from output: String) -> [ACPModel] {

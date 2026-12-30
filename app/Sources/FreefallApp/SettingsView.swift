@@ -185,31 +185,63 @@ struct SettingsView: View {
                 }
             }
             LabeledContent("Provider and model") {
-                HStack {
+                HStack(spacing: 6) {
                     Picker("", selection: Binding(get: { state.provider }, set: { state.chooseModel($0) })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
-                    }.labelsHidden().frame(width: 130)
+                    }.labelsHidden().frame(width: 120)
                     if state.provider == AppState.antigravityProviderName {
+                        let groups = AgentAccounts.groupAntigravityModels(state.antigravityModels)
+                        let currentGroup = AgentAccounts.antigravityGroup(for: state.model, in: groups)
+                        let selectedGroupId = currentGroup?.id ?? (state.model.isEmpty ? "default" : state.model)
                         Picker("", selection: Binding(
-                            get: { state.model.isEmpty ? "default" : state.model },
-                            set: { next in
-                                state.model = next
+                            get: { selectedGroupId },
+                            set: { nextGroupId in
+                                if nextGroupId == "default" {
+                                    state.model = "default"
+                                } else if let group = groups.first(where: { $0.id == nextGroupId }) {
+                                    if group.efforts.isEmpty {
+                                        state.model = group.id
+                                    } else {
+                                        // Preserve current effort level when switching base models if available.
+                                        let curEffort = currentGroup?.efforts.first(where: { $0.id == state.model })?.effort
+                                        let pick = group.efforts.first(where: { $0.effort == curEffort })
+                                            ?? group.efforts.first(where: { $0.effort == "low" })
+                                            ?? group.efforts[0]
+                                        state.model = pick.id
+                                    }
+                                } else {
+                                    state.model = nextGroupId
+                                }
                                 state.brainSettingsChanged()
                             }
                         )) {
                             Text("Default").tag("default")
-                            ForEach(state.antigravityModels) { m in
-                                Text(m.name).tag(m.id)
+                            ForEach(groups) { g in
+                                Text(g.name).tag(g.id)
                             }
-                            if !state.model.isEmpty && state.model != "default"
-                                && !state.antigravityModels.contains(where: { $0.id == state.model }) {
-                                Text(state.model).tag(state.model)
+                            if selectedGroupId != "default" && !groups.contains(where: { $0.id == selectedGroupId }) {
+                                Text(selectedGroupId).tag(selectedGroupId)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 180)
+                        .frame(width: 145)
                         .onAppear {
                             if state.antigravityModels.isEmpty { state.refreshAntigravityModels() }
+                        }
+                        if let group = currentGroup, !group.efforts.isEmpty {
+                            Picker("", selection: Binding(
+                                get: { state.model },
+                                set: { next in
+                                    state.model = next
+                                    state.brainSettingsChanged()
+                                }
+                            )) {
+                                ForEach(group.efforts) { e in
+                                    Text(e.label).tag(e.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 82)
                         }
                     } else {
                         TextField(ModelChoice.preselectedModel(provider: state.provider), text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
