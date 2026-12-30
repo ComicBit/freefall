@@ -331,10 +331,34 @@ struct SettingsView: View {
     var shortcuts: some View {
         Form {
             Section(header: FormHeader("Keys")) {
-                LabeledContent("Push to talk (hold)") {
+                LabeledContent(state.talkToggleMode ? "Talk (press to toggle)" : "Push to talk (hold)") {
                     ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open],
                                      clearable: false) { s in
                         if let s { state.companion.talk = s }
+                    }
+                }
+                Picker("Talk mode", selection: $state.talkToggleMode) {
+                    Text("Press to toggle").tag(true)
+                    Text("Hold to talk").tag(false)
+                }
+                .pickerStyle(.segmented)
+                if state.talkToggleMode {
+                    Toggle(isOn: $state.talkAutoEndSilence) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Auto-end when I stop talking")
+                            Text("Stops listening and sends automatically after a short pause of silence. Press the shortcut again any time to send immediately.")
+                                .font(T.callout).foregroundStyle(P.ink2)
+                        }
+                    }
+                    if state.talkAutoEndSilence {
+                        Stepper(value: $state.talkSilenceSeconds, in: 1.0...5.0, step: 0.5) {
+                            HStack {
+                                Text("Silence pause")
+                                Spacer()
+                                Text(String(format: "%.1f s", state.talkSilenceSeconds))
+                                    .font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
+                            }
+                        }
                     }
                 }
                 LabeledContent("Open the command box") {
