@@ -147,9 +147,20 @@ public final class ClientSession {
     private(set) var closed = false
     private var planning = false
     private var takeoverPending = false
+    private var talkGraceUntil: Double = 0
+    private static let hidVerbs: Set<String> = [
+        "click", "double_click", "right_click", "move", "drag", "scroll", "type", "press", "hold", "release",
+    ]
     var acceptsTakeover: Bool {
-        config.interruptsOnInput && !takeoverPending && !stopped &&
-            (planning || busy || !executor.held.isEmpty)
+        let active: Bool
+        if autoConfirm == true {
+            let verb = inFlight?.line.split(separator: " ", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
+            active = !executor.held.isEmpty || Self.hidVerbs.contains(verb)
+        } else {
+            active = planning || busy || !executor.held.isEmpty
+        }
+        return config.interruptsOnInput && !takeoverPending && !stopped &&
+            clock.now() >= talkGraceUntil && active
     }
     var capturer: ScreenCapturer?
     var tap: UserInputTap?
@@ -462,6 +473,15 @@ public final class ClientSession {
         stopSpeaking()
         overlay?.model.clearInk()
         overlay?.drawing.store.clear(byUser: true)
+        let active = planning || busy || !executor.held.isEmpty
+            || (overlay?.model.state != .idle) || (overlay?.model.bubble != nil)
+        if active {
+            if planning || busy || !executor.held.isEmpty {
+                userStop()
+            }
+            overlay?.model.bubble = nil
+            overlay?.model.set(state: .idle, text: "")
+        }
     }
 
     /// What this client tells the brain it can do.
@@ -1003,6 +1023,7 @@ public final class ClientSession {
 
     /// Push to talk pressed (not Live, which streams continuously).
     public func beginTalk() {
+        talkGraceUntil = Double.infinity
         cancelOnDeviceSpeech()  // the new recording replaces one still being transcribed
         talk.begin(keeping: config.onDeviceSpeech != nil)
     }
@@ -1011,6 +1032,7 @@ public final class ClientSession {
     /// "click" (an instant command) lands where the user points. Typed text
     /// carries none: the pointer is then on the popover, not on the app.
     public func endAudio() {
+        talkGraceUntil = clock.now() + 1.0
         talk.end()
         let p = Displays.pointer
         send(EventType.inputAudioEnd, ["pointer": ClientState.Point(x: Double(p.x).rounded(), y: Double(p.y).rounded())])
