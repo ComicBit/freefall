@@ -188,13 +188,14 @@ struct SettingsView: View {
                 HStack {
                     Picker("", selection: Binding(get: { state.provider }, set: { state.chooseModel($0) })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
-                    }.labelsHidden().frame(width: 110)
+                    }.labelsHidden().frame(width: 130)
                     TextField(ModelChoice.preselectedModel(provider: state.provider), text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
                         .onSubmit { state.brainSettingsChanged() }
                 }
             }
             ModelPicksNote(provider: state.provider, model: state.model)
             ChatGPTPlanRow(state: state)
+            AntigravityPlanRow(state: state)
         }
     }
 

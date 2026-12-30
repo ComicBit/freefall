@@ -375,3 +375,66 @@ final class LoginOutput: @unchecked Sendable {
         return didTimeOut
     }
 }
+
+/// "Use Antigravity (agy ACP)" for Settings > Models. Off by default unless
+/// the user selects Antigravity as their provider.
+extension AppState {
+    static let antigravityProviderName = "Antigravity"
+
+    var useAntigravityPlan: Bool { provider == Self.antigravityProviderName }
+
+    var antigravityAccount: AgentAccount {
+        agentAccounts[.antigravity] ?? .checking
+    }
+
+    func setUseAntigravityPlan(_ on: Bool) {
+        guard on != useAntigravityPlan else { return }
+        if on {
+            defaults.set(provider, forKey: "providerBeforeAntigravity")
+            defaults.set(model, forKey: "modelBeforeAntigravity")
+            selectProvider(Self.antigravityProviderName)
+        } else {
+            let before = defaults.string(forKey: "providerBeforeAntigravity")
+            let name = ModelChoice.providerAfterChatGPTOff(previous: before)
+            selectProvider(name, restoring: name == before ? defaults.string(forKey: "modelBeforeAntigravity") : nil)
+        }
+        brainSettingsChanged()
+    }
+}
+
+/// Settings > Models row for Antigravity (`agy` ACP): toggle, explanation, and detected sign-in state.
+struct AntigravityPlanRow: View {
+    @ObservedObject var state: AppState
+
+    private var summary: String {
+        switch state.antigravityAccount {
+        case .signedIn: return "Signed in to Antigravity (agy CLI)."
+        case .signedOut: return "agy CLI found, not signed in. Run `agy login` in Terminal."
+        case .missing: return "agy CLI not found on this Mac."
+        case .timedOut: return "agy CLI did not answer in time."
+        case .checking: return "Checking agy CLI sign-in..."
+        case .apiKeyOnly, .unknown: return "agy CLI sign-in state unknown."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { state.useAntigravityPlan }, set: { state.setUseAntigravityPlan($0) })) {
+                Text("Use Antigravity (agy ACP)")
+            }
+            .disabled(!state.useAntigravityPlan && !state.antigravityAccount.signedIn)
+            Text("Plans through your own Antigravity CLI (`agy acp`). No API key.")
+                .font(T.callout).foregroundStyle(P.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Image(systemName: state.antigravityAccount.signedIn ? "checkmark.circle.fill" : "info.circle")
+                    .foregroundStyle(state.antigravityAccount.signedIn ? P.landed : P.ink3).font(.system(size: 11))
+                Text(summary).font(T.caption).foregroundStyle(P.ink3)
+                Button("Check again") { state.checkAgentAccounts() }.buttonStyle(LinkButton())
+            }
+        }
+        .onAppear {
+            if state.agentAccounts[.antigravity] == nil { state.checkAgentAccounts() }
+        }
+    }
+}
