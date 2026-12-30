@@ -247,6 +247,10 @@ final class AppState: ObservableObject {
             defaults.set(talkSilenceSeconds, forKey: "talkSilenceSeconds")
         }
     }
+    /// Mute macOS system output audio while listening, then restore when done.
+    @Published var muteAudioWhileListening: Bool {
+        didSet { defaults.set(muteAudioWhileListening, forKey: "muteAudioWhileListening") }
+    }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
     @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
     /// Settings > Privacy: black out password manager windows in every frame (on by default).
@@ -660,6 +664,7 @@ final class AppState: ObservableObject {
         talkAutoEndSilence = d.object(forKey: "talkAutoEndSilence") as? Bool ?? true
         let storedSilence = d.object(forKey: "talkSilenceSeconds") as? Double ?? 2.0
         talkSilenceSeconds = min(5.0, max(1.0, storedSilence))
+        muteAudioWhileListening = d.object(forKey: "muteAudioWhileListening") as? Bool ?? true
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
         hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true
@@ -1831,6 +1836,7 @@ final class AppState: ObservableObject {
     }
 
     private func endAudioCapture() {
+        SystemAudioMute.restore()
         stopAudioWatch?()
         stopAudioWatch = nil
         audioWarningShowing = false
@@ -2012,6 +2018,7 @@ final class AppState: ObservableObject {
         overlay.drawNow()
         talkHeardSpeech = false
         talkLastSpeechAt = audioClock()
+        if muteAudioWhileListening { SystemAudioMute.muteIfNeeded() }
         mic.deviceID = chosenMicrophone
         beginAudioCapture(requiresLive: false)
         do {
