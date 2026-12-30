@@ -364,5 +364,7 @@ def test_doctor_agy_plan_check_and_accounts():
     assert "not signed in" in line2
     assert fix2 and "agy login" in fix2
 
-    summary = accounts.summary({"codex": accounts.MISSING, "claude": accounts.MISSING, "antigravity": accounts.SIGNED_IN})
+    summary = accounts.summary(
+        {"codex": accounts.MISSING, "claude": accounts.MISSING, "antigravity": accounts.SIGNED_IN}
+    )
     assert summary[2] == "Antigravity (agy): signed in; use provider agy: (no API key)"

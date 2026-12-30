@@ -312,9 +312,7 @@ class AgyClient:
         finally:
             self.closed = True
             tail = self.t.stderr_tail()
-            err = ProviderError(
-                "the Antigravity ACP server stopped unexpectedly" + (f": {tail}" if tail else "")
-            )
+            err = ProviderError("the Antigravity ACP server stopped unexpectedly" + (f": {tail}" if tail else ""))
             self._fail_all(err)
 
     def _fail_all(self, exc: ProviderError) -> None:
@@ -498,9 +496,7 @@ class AgyProvider:
         update = params.get("update") or {}
         kind = update.get("sessionUpdate")
         if kind in ("tool_call", "tool_call_update"):
-            raise ProviderError(
-                "Antigravity started a tool call, which Freefall does not allow; the step was stopped"
-            )
+            raise ProviderError("Antigravity started a tool call, which Freefall does not allow; the step was stopped")
         if kind == "agent_message_chunk":
             content = update.get("content") or {}
             if content.get("type") == "text":
@@ -616,9 +612,7 @@ class AgyProvider:
                 if not client.closed:
                     try:
                         if not finished:
-                            t_cancel = asyncio.ensure_future(
-                                client.notify("session/cancel", {"sessionId": session_id})
-                            )
+                            t_cancel = asyncio.ensure_future(client.notify("session/cancel", {"sessionId": session_id}))
                             t_cancel.add_done_callback(_consume_bg_result)
                         t_close = asyncio.ensure_future(
                             client.request("session/close", {"sessionId": session_id}, timeout=5.0)
