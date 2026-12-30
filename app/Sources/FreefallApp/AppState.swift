@@ -242,7 +242,7 @@ final class AppState: ObservableObject {
     /// Seconds of quiet after speech before toggle mode auto-sends.
     @Published var talkSilenceSeconds: Double {
         didSet {
-            let clamped = min(5.0, max(1.0, (talkSilenceSeconds * 2).rounded() / 2))
+            let clamped = min(8.0, max(1.5, (talkSilenceSeconds * 2).rounded() / 2))
             if clamped != talkSilenceSeconds { talkSilenceSeconds = clamped; return }
             defaults.set(talkSilenceSeconds, forKey: "talkSilenceSeconds")
         }
@@ -662,8 +662,8 @@ final class AppState: ObservableObject {
         followCursor = d.object(forKey: "followCursor") as? Bool ?? true
         talkToggleMode = d.object(forKey: "talkToggleMode") as? Bool ?? true
         talkAutoEndSilence = d.object(forKey: "talkAutoEndSilence") as? Bool ?? true
-        let storedSilence = d.object(forKey: "talkSilenceSeconds") as? Double ?? 2.0
-        talkSilenceSeconds = min(5.0, max(1.0, storedSilence))
+        let storedSilence = d.object(forKey: "talkSilenceSeconds") as? Double ?? 3.5
+        talkSilenceSeconds = min(8.0, max(1.5, storedSilence))
         muteAudioWhileListening = d.object(forKey: "muteAudioWhileListening") as? Bool ?? true
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
@@ -1963,7 +1963,7 @@ final class AppState: ObservableObject {
     }
 
     /// Speech detection level in `AudioLevel.level` (0...1) for toggle auto-end.
-    private static let talkSpeechThreshold: Double = 0.18
+    private static let talkSpeechThreshold: Double = 0.09
     private var talkHeardSpeech = false
     private var talkLastSpeechAt: TimeInterval = 0
 

@@ -351,7 +351,7 @@ struct SettingsView: View {
                         }
                     }
                     if state.talkAutoEndSilence {
-                        Stepper(value: $state.talkSilenceSeconds, in: 1.0...5.0, step: 0.5) {
+                        Stepper(value: $state.talkSilenceSeconds, in: 1.5...8.0, step: 0.5) {
                             HStack {
                                 Text("Silence pause")
                                 Spacer()
