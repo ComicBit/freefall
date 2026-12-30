@@ -123,6 +123,8 @@ public final class ClientSession {
     /// Pill timeout, copied from `config` so Settings can change it on the
     /// session that is already open.
     public var confirmCountdown: Double
+    /// When true, every confirmation request is auto-approved without showing a pill.
+    public var autoConfirm: Bool?
     /// Live voice playback, copied from `config` so turning spoken replies off
     /// in Settings silences the session that is already open.
     /// Always false while `Freefall.voiceOutput` is off: Live replies in text.
@@ -377,6 +379,7 @@ public final class ClientSession {
     public init(config: SessionConfig, overlay: OverlayController? = nil) {
         self.config = config
         confirmCountdown = config.confirmCountdown
+        autoConfirm = config.autoConfirm
         speakLive = Freefall.voiceOutput && config.speakLive
         self.overlay = overlay
         executor = Executor(mode: config.mode, targetApp: config.targetApp, clock: clock)
@@ -2251,12 +2254,17 @@ public final class ClientSession {
     }
 
     func confirm(_ r: ConfirmRequest) {
+        if autoConfirm == true {
+            events.log("confirmation \(id: r.confirm_id) auto-approved (allow everything)")
+            send(EventType.confirmReply, ConfirmReply(confirmID: r.confirm_id, approved: true))
+            return
+        }
         if let o = overlay {
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
                                    countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
             o.presentConfirmation()
         } else {
-            let ok = config.autoConfirm ?? false
+            let ok = autoConfirm ?? false
             events.log("confirmation \(public: ok ? "approved" : "denied") by --confirm policy")
             send(EventType.confirmReply, ConfirmReply(confirmID: r.confirm_id, approved: ok))
         }
